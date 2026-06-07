@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Configuration</title>
+    <link rel="stylesheet" href="nav.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { background:#0d0d0d; color:#eee; font-family:Segoe UI, Arial, sans-serif; margin:0; padding:20px; }
+        .cfg-tabs {
+            display:flex; align-items:center; gap:4px; margin-bottom:16px; max-width:600px;
+            padding:5px; background:#0a0a0a; border:1px solid #222; border-radius:10px;
+        }
+        .cfg-tab {
+            flex:1; width:auto; margin:0; padding:10px; background:transparent; border:none; border-radius:8px;
+            color:#666; cursor:pointer; font-weight:700; font-size:11px; line-height:1;
+            text-transform:uppercase; letter-spacing:0.5px; transition:all 0.2s; box-sizing:border-box;
+        }
+        .cfg-tab:hover:not(.active) { color:#aaa; background:#1a1a1a; }
+        .cfg-tab.active {
+            background:linear-gradient(180deg, #69f0ae 0%, #00c853 100%);
+            color:#000; box-shadow:0 2px 10px rgba(0,200,83,0.3);
+        }
+        .panel { background:#1f1f1f; padding:20px; width:600px; display:none; }
+        .panel.active { display:block; }
+        .panel h3 { margin:0 0 12px; font-size:13px; color:#888; text-transform:uppercase; }
+        label { display:block; margin-top:12px; font-size:13px; color:#ccc; }
+        .panel input, .panel select, .panel textarea, .panel button,
+        .save {
+            width:100%; padding:10px; margin-top:4px; box-sizing:border-box;
+            background:#111; color:#fff; border:1px solid #333;
+        }
+        .save { background:#00c853; font-weight:bold; cursor:pointer; border:none; margin-top:20px; width:600px; }
+        .info { margin-top:8px; font-size:13px; color:#00e676; }
+        .info.empty { color:#888; }
+        .error { color:#ff4d4d; margin-top:10px; }
+        .success { color:#00e676; margin-top:10px; font-weight:bold; }
+        .save:disabled { background:#444; color:#888; cursor:not-allowed; }
+    </style>
+</head>
+<body>
+
+<header class="app-nav">
+    <div class="app-nav-brand">
+        <div class="app-nav-mark">SR</div>
+        <div>
+            <span class="app-nav-title">Smart Recloser</span>
+            <span class="app-nav-subtitle">Configuration</span>
+        </div>
+    </div>
+    <nav class="app-nav-tabs">
+        <button type="button" class="nav-tab" data-page="production" onclick="go('index.html')">Production</button>
+        <button type="button" class="nav-tab" data-page="test" onclick="go('test.html')">Test</button>
+        <button type="button" class="nav-tab" data-page="rework" onclick="go('rework.html')">Rework</button>
+        <button type="button" class="nav-tab active" data-page="config" onclick="go('config.html')">Config</button>
+    </nav>
+</header>
+
+<div class="cfg-tabs">
+    <button class="cfg-tab active" onclick="showTab('flash')">FLASH</button>
+    <button class="cfg-tab" onclick="showTab('sn')">SN / SÉRIE</button>
+    <button class="cfg-tab" onclick="showTab('tests')">TESTS</button>
+    <button class="cfg-tab" onclick="showTab('rework')">REWORK</button>
+</div>
+
+<div class="panel active" id="tab-flash">
+    <h3>Programmation ESP32</h3>
+    <label>Poste à configurer</label>
+    <select id="stationSelect"></select>
+    <label>Port COM</label>
+    <select id="ports"></select>
+    <label>Firmware (.bin)</label>
+    <input type="file" id="fw" accept=".bin" onchange="onFwPick()">
+    <div class="info empty" id="fwInfo">—</div>
+    <label>Puce ESP</label>
+    <select id="chip">
+        <option value="esp32">ESP32</option>
+        <option value="esp32s2">ESP32-S2</option>
+        <option value="esp32s3" selected>ESP32-S3</option>
+        <option value="esp32c3">ESP32-C3</option>
+        <option value="esp32c6">ESP32-C6</option>
+    </select>
+    <label>Adresse flash</label>
+    <input type="text" id="flash_addr" value="0x10000" placeholder="0x10000">
+    <label>Baudrate</label>
+    <select id="baud">
+        <option value="9600">9600</option>
+        <option value="19200">19200</option>
+        <option value="38400">38400</option>
+        <option value="57600">57600</option>
+        <option value="115200" selected>115200</option>
+    </select>
+    <label>Timeout flash (secondes)</label>
+    <input type="number" id="timeout" value="30" min="5" max="300">
+</div>
+
+<div class="panel" id="tab-sn">
+    <h3>Numéro de série</h3>
+    <label>Préfixe</label>
+    <input type="text" id="sn_prefix" maxlength="4">
+    <label>Commande injection NVS ({sn})</label>
+    <input type="text" id="sn_cmd">
+    <label>Réponse attendue</label>
+    <input type="text" id="sn_expect">
+    <label>Timeout injection (secondes)</label>
+    <input type="number" id="inject_timeout" min="1" max="30" step="0.5">
+</div>
+
+<div class="panel" id="tab-tests">
+    <h3>Poste test final</h3>
+    <label>Nom du testeur (poste test sélectionné)</label>
+    <input type="text" id="testeur">
+    <label>Défauts connus (un par ligne)</label>
+    <textarea id="known_defects" rows="10"></textarea>
+</div>
+
+<div class="panel" id="tab-rework">
+    <h3>Sécurité rework</h3>
+    <label>Code technicien</label>
+    <input type="password" id="rework_pin" placeholder="Nouveau code — effacer puis enregistrer pour supprimer">
+    <div class="info empty" id="reworkPinInfo">—</div>
+</div>
+
+<button class="save" onclick="save()">ENREGISTRER</button>
+<div class="error" id="msg"></div>
+
+<script src="station.js?v=2"></script>
+<script>
+let reworkPinTouched = false;
+
+function showTab(name){
+    const order = ["flash", "sn", "tests", "rework"];
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    document.getElementById("tab-" + name).classList.add("active");
+    document.querySelectorAll(".cfg-tab").forEach((t, i) => {
+        t.classList.toggle("active", order[i] === name);
+    });
+}
+
+function onFwPick(){
+    const f = document.getElementById("fw").files[0];
+    if (f) setFirmwareLabel(f.name);
+}
+
+function setFirmwareLabel(name){
+    const el = document.getElementById("fwInfo");
+    if (name) {
+        el.textContent = name;
+        el.classList.remove("empty");
+    } else {
+        el.textContent = "—";
+        el.classList.add("empty");
+    }
+}
+
+async function onConfigStationChange(){
+    const sid = document.getElementById("stationSelect").value;
+    setStationId(sid);
+    await loadPorts();
+    await loadConfig();
+}
+
+async function loadPorts(){
+    const sel = document.getElementById("ports");
+    try {
+        const res = await apiFetch("/ports");
+        const d = await res.json();
+        sel.innerHTML = "";
+        (d.ports || []).forEach(p => {
+            const o = document.createElement("option");
+            o.value = p; o.textContent = p;
+            sel.appendChild(o);
+        });
+        if (!sel.options.length) sel.innerHTML = "<option value=''>—</option>";
+    } catch(e) {
+        sel.innerHTML = "<option value=''>—</option>";
+    }
+}
+
+async function loadConfig(){
+    try {
+        const res = await apiFetch("/config");
+        const d = await res.json();
+
+        const stationSel = document.getElementById("stationSelect");
+        if (d.station_id && [...stationSel.options].some(o => o.value === d.station_id)) {
+            stationSel.value = d.station_id;
+            setStationId(d.station_id);
+        }
+
+        if (d.port) {
+            const sel = document.getElementById("ports");
+            let found = false;
+            for (const o of sel.options) if (o.value === d.port) { o.selected = true; found = true; }
+            if (!found) {
+                const o = document.createElement("option");
+                o.value = d.port; o.textContent = d.port; o.selected = true;
+                sel.appendChild(o);
+            }
+        }
+
+        setFirmwareLabel(d.firmware_ready ? d.firmware : null);
+        document.getElementById("fw").value = "";
+
+        if (d.chip) document.getElementById("chip").value = String(d.chip).replace(/-/g, "").toLowerCase();
+        if (d.flash_addr) document.getElementById("flash_addr").value = d.flash_addr;
+        if (d.baud) document.getElementById("baud").value = String(d.baud);
+        if (d.timeout) document.getElementById("timeout").value = d.timeout;
+
+        document.getElementById("sn_prefix").value = d.sn_prefix || "";
+        document.getElementById("sn_cmd").value = (d.sn_cmd || "").replace(/\n$/, "");
+        document.getElementById("sn_expect").value = d.sn_expect || "";
+        if (d.inject_timeout != null) document.getElementById("inject_timeout").value = d.inject_timeout;
+
+        document.getElementById("testeur").value = d.testeur || "";
+        document.getElementById("known_defects").value = (d.known_defects || []).join("\n");
+
+        const pinInfo = document.getElementById("reworkPinInfo");
+        if (d.rework_pin_set) {
+            pinInfo.innerHTML = 'Code défini · <a href="#" style="color:#ff8a80" onclick="markReworkPinClear();return false">Supprimer</a>';
+            pinInfo.classList.remove("empty");
+        } else {
+            pinInfo.textContent = "Aucun code";
+            pinInfo.classList.add("empty");
+        }
+
+    } catch(e) {
+        document.getElementById("msg").textContent = "Erreur chargement config";
+    }
+}
+
+async function save(){
+    const msg = document.getElementById("msg");
+    const saveBtn = document.querySelector(".save");
+    msg.textContent = "";
+    msg.className = "";
+    saveBtn.disabled = true;
+    saveBtn.textContent = "ENREGISTREMENT...";
+
+    const fd = new FormData();
+    const port = document.getElementById("ports").value;
+    if (port) fd.append("port", port);
+    fd.append("chip", document.getElementById("chip").value);
+    fd.append("flash_addr", document.getElementById("flash_addr").value);
+    fd.append("baud", document.getElementById("baud").value);
+    fd.append("timeout", document.getElementById("timeout").value);
+    fd.append("sn_prefix", document.getElementById("sn_prefix").value);
+    let cmd = document.getElementById("sn_cmd").value;
+    if (cmd && !cmd.includes("{sn}")) cmd += "{sn}";
+    if (cmd && !cmd.endsWith("\n")) cmd += "\n";
+    if (cmd) fd.append("sn_cmd", cmd);
+    fd.append("sn_expect", document.getElementById("sn_expect").value);
+    fd.append("inject_timeout", document.getElementById("inject_timeout").value);
+    fd.append("station_id", document.getElementById("stationSelect").value);
+    fd.append("testeur", document.getElementById("testeur").value);
+    fd.append("known_defects", document.getElementById("known_defects").value);
+    if (reworkPinTouched) {
+        fd.append("rework_pin", document.getElementById("rework_pin").value);
+    }
+    const fw = document.getElementById("fw").files[0];
+    if (fw) fd.append("firmware", fw);
+
+    try {
+        const res = await apiFetch("/config", { method:"POST", body: fd });
+        const d = await res.json();
+        if (d.success) {
+            msg.textContent = "Configuration enregistree.";
+            msg.className = "success";
+            document.getElementById("rework_pin").value = "";
+            reworkPinTouched = false;
+            await loadConfig();
+        } else {
+            msg.textContent = d.error || "Erreur";
+            msg.className = "error";
+        }
+    } catch (e) {
+        msg.textContent = "Erreur reseau : " + e.message;
+        msg.className = "error";
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "ENREGISTRER";
+    }
+}
+
+function markReworkPinClear(){
+    reworkPinTouched = true;
+    document.getElementById("rework_pin").value = "";
+    document.getElementById("reworkPinInfo").textContent = "Sera supprimé à l'enregistrement";
+    document.getElementById("reworkPinInfo").classList.add("empty");
+}
+
+const reworkPinEl = document.getElementById("rework_pin");
+reworkPinEl.addEventListener("focus", () => { reworkPinTouched = true; });
+reworkPinEl.addEventListener("input", () => { reworkPinTouched = true; });
+
+populateStationSelect(document.getElementById("stationSelect")).then(() => {
+    document.getElementById("stationSelect").addEventListener("change", onConfigStationChange);
+    return loadPorts();
+}).then(loadConfig);
+</script>
+</body>
+</html>

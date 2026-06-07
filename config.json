@@ -1,0 +1,25 @@
+{
+  "port": "COM3",
+  "baud": 9600,
+  "timeout": 10,
+  "chip": "esp32s3",
+  "flash_addr": "0x10000",
+  "sn_prefix": "MA",
+  "sn_cmd": "SN_WRITE:{sn}\r\n",
+  "sn_expect": "OK",
+  "inject_timeout": 5.0,
+  "rework_pin": "1234",
+  "testeur": "Operateur Test",
+  "test_station": "TEST-01",
+  "known_defects": [
+    "Bouton TEST defaillant",
+    "Bouton RESET defaillant",
+    "LCD segment manquant",
+    "LCD completement eteint",
+    "Defaut logique securite",
+    "Mesure incorrecte",
+    "Communication interne",
+    "Autre defaut"
+  ],
+  "firmware_name": "Recloser_E2.0.bin"
+}

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Rework — Smart Recloser</title>
+    <link rel="stylesheet" href="nav.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { background:#0d0d0d; color:#eee; font-family:Segoe UI, Arial, sans-serif; margin:0; padding:20px; }
+
+        .page { max-width:1100px; }
+
+        .layout { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+
+        .card { background:#1a1a1a; border-radius:6px; padding:20px; margin-bottom:16px; }
+        .card h3 { margin:0 0 12px; font-size:13px; color:#888; text-transform:uppercase; letter-spacing:1px; }
+
+        .page input,
+        .page button {
+            width:100%; padding:11px; margin-top:8px;
+            font-size:14px; border-radius:4px; border:1px solid #333;
+            background:#111; color:#fff;
+        }
+        .page button { cursor:pointer; font-weight:bold; border:none; }
+        .page button:disabled { background:#444 !important; color:#888; cursor:not-allowed; }
+
+        .btn-auth { background:#e65100; color:#fff; }
+        .btn-flash { background:#1565c0; color:#fff; }
+        .btn-inject { background:#00838f; color:#fff; }
+        .btn-pass { background:#00c853; color:#000; }
+        .btn-fail { background:#c62828; color:#fff; }
+
+        #snDisplay {
+            font-size:40px; font-weight:bold; letter-spacing:3px;
+            color:#00e676; text-align:center; padding:12px 0;
+        }
+
+        .info-line { font-size:13px; color:#aaa; margin:4px 0; }
+        .ok { color:#00e676; }
+        .fail { color:#ff5252; }
+        .run { color:#ffd600; }
+
+        #log {
+            background:#000; height:160px; overflow:auto;
+            font-family:Consolas, monospace; font-size:11px;
+            padding:10px; white-space:pre-wrap; color:#aaa; margin-top:10px;
+        }
+
+        .history-item {
+            font-size:12px; padding:6px 0; border-bottom:1px solid #222; color:#aaa;
+        }
+        .pin-ok { color:#00e676; font-size:12px; margin-top:6px; }
+    </style>
+</head>
+<body>
+
+<header class="app-nav">
+    <div class="app-nav-brand">
+        <div class="app-nav-mark">SR</div>
+        <div>
+            <span class="app-nav-title">Smart Recloser</span>
+            <span class="app-nav-subtitle">Atelier rework</span>
+        </div>
+    </div>
+    <nav class="app-nav-tabs">
+        <button type="button" class="nav-tab" data-page="production" onclick="go('index.html')">Production</button>
+        <button type="button" class="nav-tab" data-page="test" onclick="go('test.html')">Test</button>
+        <button type="button" class="nav-tab active" data-page="rework" onclick="go('rework.html')">Rework</button>
+        <button type="button" class="nav-tab" data-page="config" onclick="go('config.html')">Config</button>
+    </nav>
+</header>
+
+<div class="station-bar">
+    <label for="stationSelect">Poste</label>
+    <select id="stationSelect"></select>
+</div>
+
+<div class="page">
+<div class="layout">
+    <div class="card">
+        <div id="authSection" style="display:none">
+            <h3>Authentification</h3>
+            <input type="password" id="pin" placeholder="Code technicien">
+            <div id="pinStatus" class="pin-ok" style="display:none">Authentifié</div>
+        </div>
+
+        <h3 id="productHeading">Produit en défaut</h3>
+        <input id="snInput" placeholder="Scanner / saisir SN (ex: MA262300001)"
+               onkeydown="if(event.key==='Enter') lookup()">
+        <button onclick="lookup()">RECHERCHER</button>
+
+        <div id="snDisplay">—</div>
+        <div id="info"></div>
+    </div>
+
+    <div class="card">
+        <h3>Actions rework (banc atelier — série accessible)</h3>
+        <button class="btn-auth" id="btnStart" onclick="doRework('start')" disabled>1. OUVRIR REWORK</button>
+        <button class="btn-flash" id="btnFlash" onclick="doRework('flash')" disabled>2. REFLASHER FIRMWARE</button>
+        <button class="btn-inject" id="btnInject" onclick="doRework('inject')" disabled>3. RÉINJECTER SN (même SN)</button>
+        <div class="info-line run" style="margin-top:12px;padding:10px;background:#1a1800;border-radius:4px">
+            Carte sur lit à clous : port COM accessible (flash, injection SN).<br>
+            Après flash + injection → <b>ASSEMBLED</b> → re-test produit + saisie rapport en base.
+        </div>
+        <div id="log"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Historique traçabilité</h3>
+    <div id="history"></div>
+</div>
+</div>
+
+<script src="station.js?v=2"></script>
+<script>
+let currentSn = null;
+let snData = null;
+let busy = false;
+let pinRequired = true;
+
+const BTNS = ["btnStart","btnFlash","btnInject"];
+
+function getPin(){ return document.getElementById("pin").value; }
+
+function pinOk(){ return !pinRequired || !!getPin(); }
+
+function log(msg){ document.getElementById("log").textContent += msg + "\n"; }
+
+function setBusy(v){
+    busy = v;
+    updateButtons();
+}
+
+function updateButtons(){
+    const pin = getPin();
+    const allowed = snData ? (snData.allowed_actions || []) : [];
+    const locked = snData && snData.locked;
+
+    if (pinRequired) {
+        document.getElementById("pinStatus").style.display = pin ? "block" : "none";
+    }
+
+    const map = { btnStart: "start", btnFlash: "flash", btnInject: "inject" };
+
+    BTNS.forEach(id => {
+        const btn = document.getElementById(id);
+        const action = map[id];
+        btn.disabled = busy || !pinOk() || !currentSn || locked || !allowed.includes(action);
+    });
+
+    updateReworkHints();
+}
+
+function updateReworkHints(){
+    const status = snData ? snData.status : null;
+    const flashBtn = document.getElementById("btnFlash");
+    const injectBtn = document.getElementById("btnInject");
+    if (!flashBtn || !injectBtn) return;
+    flashBtn.textContent = status === "FLASHED"
+        ? "2. FIRMWARE REFLASHE"
+        : "2. REFLASHER FIRMWARE";
+    injectBtn.textContent = status === "ASSEMBLED"
+        ? "3. SN REINJECTE — RE-TEST REQUIS"
+        : "3. REINJECTER SN (meme SN)";
+}
+
+function renderInfo(data){
+    snData = data;
+    currentSn = data.sn;
+    document.getElementById("snDisplay").textContent = data.sn || "—";
+
+    const cls = data.status === "OK" ? "ok" : data.status === "FAIL" ? "fail" : "run";
+    document.getElementById("info").innerHTML = `
+        <div class="info-line">Statut : <b class="${cls}">${data.status}</b></div>
+        <div class="info-line">${data.step_label || ""}</div>
+        ${data.status === "ASSEMBLED"
+            ? "<div class='info-line ok'><b>Rework termine — envoyer au poste TEST</b></div>"
+            : data.status === "FLASHED"
+            ? "<div class='info-line run'>Firmware OK — injecter le SN pour cloturer le rework</div>"
+            : data.status === "REWORK"
+            ? "<div class='info-line run'>Etape 1 : reflasher le firmware</div>"
+            : ""}
+        <div class="info-line">Tentatives echec : ${data.attempts || 0}</div>
+        <div class="info-line">${data.locked ? "<b class='ok'>VERROUILLÉ DÉFINITIVEMENT</b>" : "Modifiable"}</div>
+        <div class="info-line">Port série : ${data.serial_accessible ? "accessible" : "non accessible"}</div>
+    `;
+
+    const hist = document.getElementById("history");
+    if (!data.history || !data.history.length) {
+        hist.innerHTML = "<div style='color:#555'>Aucun historique</div>";
+    } else {
+        hist.innerHTML = data.history.map(h =>
+            `<div class="history-item">
+                <b>${h.action}</b> ${h.from_status || "?"} → ${h.to_status}
+                ${h.success ? "" : " [ECHEC]"}
+                ${h.details ? "<br><small>" + h.details.substring(0,120) + "</small>" : ""}
+                <br><small>${h.timestamp} — ${h.operator || ""}</small>
+            </div>`
+        ).join("");
+    }
+
+    updateButtons();
+}
+
+async function lookup(){
+    const sn = document.getElementById("snInput").value.trim();
+    if (!sn) return alert("Entrez un SN");
+
+    try {
+        const res = await apiFetch("/sn?value=" + encodeURIComponent(sn));
+        const data = await res.json();
+        if (data.error) return alert(data.error);
+        renderInfo(data);
+    } catch(e) {
+        alert("Erreur: " + e.message);
+    }
+}
+
+async function doRework(action){
+    if (!currentSn || !pinOk()) return alert(pinRequired ? "SN et code technicien requis" : "SN requis");
+
+    if (action === "start" && !confirm("Ouvrir rework pour " + currentSn + " ?")) return;
+
+    setBusy(true);
+    document.getElementById("log").textContent = "";
+    log(`>>> REWORK ${action.toUpperCase()} — ${currentSn}`);
+
+    try {
+        const url = action === "start" ? "/rework/start" : "/rework/" + action;
+        const res = await apiFetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                sn: currentSn,
+                pin: getPin(),
+                operator: "technicien",
+            }),
+        });
+        const data = await res.json();
+
+        if (data.log) log(data.log);
+        if (data.error) log("ERREUR: " + data.error);
+
+        if (data.success) {
+            log("OK — " + data.status);
+            if (data.message) log(data.message);
+        }
+
+        if (data.sn) {
+            const res2 = await apiFetch("/sn?value=" + encodeURIComponent(data.sn));
+            renderInfo(await res2.json());
+        }
+    } catch(e) {
+        log("ERREUR: " + e.message);
+    } finally {
+        setBusy(false);
+    }
+}
+
+document.getElementById("pin").addEventListener("input", updateButtons);
+
+async function loadReworkConfig(){
+    try {
+        const res = await apiFetch("/config");
+        const d = await res.json();
+        pinRequired = !!d.rework_pin_set;
+        document.getElementById("authSection").style.display = pinRequired ? "block" : "none";
+        document.getElementById("productHeading").style.marginTop = pinRequired ? "20px" : "0";
+        if (!pinRequired) document.getElementById("pin").value = "";
+        updateButtons();
+    } catch(e) {}
+}
+
+initStationBar("stationSelect", "rework", loadReworkConfig);
+loadReworkConfig();
+</script>
+</body>
+</html>

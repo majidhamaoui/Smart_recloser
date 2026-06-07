@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Enregistrement rapport de test</title>
+    <link rel="stylesheet" href="nav.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { background:#0d0d0d; color:#eee; font-family:Segoe UI, Arial, sans-serif; margin:0; padding:20px; }
+
+        .layout { max-width:920px; }
+
+        .card { background:#1a1a1a; border-radius:6px; padding:20px; margin-bottom:16px; }
+        .card h3 { margin:0 0 12px; font-size:13px; color:#888; text-transform:uppercase; letter-spacing:1px; }
+
+        .step-badge {
+            display:inline-block; background:#333; color:#ffd600;
+            font-size:11px; font-weight:bold; padding:3px 8px; border-radius:3px; margin-bottom:8px;
+        }
+
+        #scanInput {
+            font-size:28px; letter-spacing:2px; text-align:center;
+            padding:16px; width:100%; background:#000; color:#00e676;
+            border:2px solid #333; border-radius:4px;
+        }
+        #scanInput:focus { border-color:#00e676; outline:none; }
+
+        #snDisplay { font-size:40px; font-weight:bold; color:#00e676; text-align:center; margin:8px 0; letter-spacing:3px; }
+
+        .status-chip {
+            display:inline-block; padding:6px 14px; border-radius:20px;
+            font-size:13px; font-weight:bold; margin:4px 0;
+        }
+        .chip-ready { background:#1b4332; color:#00e676; }
+        .chip-ok { background:#1a1a2e; color:#ce93d8; }
+        .chip-fail { background:#3b1111; color:#ff5252; }
+        .chip-warn { background:#3e2723; color:#ffcc80; }
+
+        .msg { padding:12px 16px; border-radius:4px; margin:12px 0; font-size:14px; }
+        .msg-ready { background:#0d2818; color:#a5d6a7; border-left:4px solid #00e676; }
+        .msg-warn { background:#2a1010; color:#ffab91; border-left:4px solid #c62828; }
+        .msg-info { background:#0d2137; color:#90caf9; border-left:4px solid #1565c0; }
+        .msg-ok { background:#1a1a2e; color:#ce93d8; border-left:4px solid #7b1fa2; }
+
+        .testeur { font-size:13px; color:#888; }
+
+        /* Résultat test — section principale */
+        .result-section {
+            border:2px solid #333; border-radius:8px; padding:20px; margin-top:8px;
+            background:#111;
+        }
+        .result-section h4 { margin:0 0 16px; font-size:15px; color:#fff; }
+
+        .result-buttons { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+        button.big-result {
+            padding:28px 16px; font-size:18px; font-weight:bold;
+            border:none; border-radius:6px; cursor:pointer;
+        }
+        button.big-result:disabled { opacity:0.4; cursor:not-allowed; }
+        .btn-pass-big { background:#00c853; color:#000; }
+        .btn-fail-big { background:#c62828; color:#fff; }
+
+        .fail-form, .pass-form {
+            display:none; margin-top:20px; padding-top:20px;
+            border-top:1px solid #333;
+        }
+        .fail-form.visible, .pass-form.visible { display:block; }
+
+        label { display:block; margin-top:12px; font-size:13px; color:#ccc; }
+        label .req { color:#ff5252; }
+
+        select, textarea, button.action {
+            width:100%; padding:12px; margin-top:6px; font-size:14px;
+            border-radius:4px; border:1px solid #333; background:#0d0d0d; color:#fff;
+        }
+        button.action { font-weight:bold; cursor:pointer; border:none; }
+        .btn-confirm-pass { background:#00c853; color:#000; margin-top:14px; }
+        .btn-confirm-fail { background:#c62828; color:#fff; margin-top:14px; }
+        .btn-cancel { background:#37474f; color:#fff; margin-top:8px; }
+
+        .report-box { background:#0d0d0d; border:1px solid #333; border-radius:4px; padding:16px; margin-top:12px; }
+        .report-line { font-size:14px; margin:6px 0; }
+        .report-line b { color:#888; display:inline-block; width:150px; }
+        .pass-badge { color:#00e676; font-size:22px; font-weight:bold; }
+        .fail-badge { color:#ff5252; font-size:22px; font-weight:bold; }
+        .btn-pdf { background:#1565c0; color:#fff; margin-top:12px; }
+    </style>
+</head>
+<body>
+
+<header class="app-nav">
+    <div class="app-nav-brand">
+        <div class="app-nav-mark">SR</div>
+        <div>
+            <span class="app-nav-title">Smart Recloser</span>
+            <span class="app-nav-subtitle">Rapport de test</span>
+        </div>
+    </div>
+    <nav class="app-nav-tabs">
+        <button type="button" class="nav-tab" data-page="production" onclick="go('index.html')">Production</button>
+        <button type="button" class="nav-tab active" data-page="test" onclick="go('test.html')">Test</button>
+        <button type="button" class="nav-tab" data-page="rework" onclick="go('rework.html')">Rework</button>
+        <button type="button" class="nav-tab" data-page="config" onclick="go('config.html')">Config</button>
+    </nav>
+</header>
+
+<div class="station-bar">
+    <label for="stationSelect">Poste</label>
+    <select id="stationSelect"></select>
+</div>
+
+<div class="layout">
+
+    <!-- ÉTAPE 1 : SCAN -->
+    <div class="card">
+        <span class="step-badge">ÉTAPE 1</span>
+        <h3>Scanner le SN (étiquette papier sur le produit)</h3>
+        <p style="font-size:13px;color:#888;margin:8px 0 0">
+            Le <b>firmware</b> enregistre PASS/FAIL sur la carte (NVS) pendant le test produit — non lisible sans démontage.<br>
+            Cette page enregistre le <b>même verdict en base</b> : scannez le SN sur l'étiquette papier → PASS ou FAIL (+ motif si échec).<br>
+            Produit éteint : <b>FAIL</b> + « Le produit ne s'allume pas ».
+        </p>
+        <input id="scanInput" placeholder="Scannez le SN puis Entrée" autofocus
+               onkeydown="if(event.key==='Enter') lookup()">
+        <button class="action" style="background:#1565c0;color:#fff;margin-top:10px" onclick="lookup()">
+            VALIDER LE SCAN
+        </button>
+    </div>
+
+    <!-- RÉSULTAT SCAN -->
+    <div class="card" id="resultCard" style="display:none">
+
+        <span class="step-badge">ÉTAPE 2</span>
+        <h3>Identification produit</h3>
+        <div class="testeur" id="testeurInfo"></div>
+        <div id="snDisplay">—</div>
+        <div id="statusChip"></div>
+        <div id="messageBox" class="msg"></div>
+
+        <!-- ÉTAPE 3 : PASS / FAIL -->
+        <div id="testPanel" style="display:none">
+            <span class="step-badge">ÉTAPE 3</span>
+            <div class="result-section">
+                <h4>Enregistrer le résultat du test</h4>
+                <p style="font-size:13px;color:#888;margin:0 0 16px">
+                    Après contrôle (ou constat immédiat, ex. pas d'alimentation), enregistrez le verdict en base :
+                </p>
+
+                <div class="result-buttons">
+                    <button class="big-result btn-pass-big" id="btnChoosePass" onclick="showPassForm()">
+                        ✓ PASS<br><small style="font-size:12px;font-weight:normal">Produit conforme</small>
+                    </button>
+                    <button class="big-result btn-fail-big" id="btnChooseFail" onclick="showFailForm()">
+                        ✗ FAIL<br><small style="font-size:12px;font-weight:normal">Non conforme</small>
+                    </button>
+                </div>
+
+                <!-- Formulaire PASS -->
+                <div class="pass-form" id="passForm">
+                    <label>Notes (optionnel)</label>
+                    <textarea id="passNotes" rows="2" placeholder="Remarques éventuelles"></textarea>
+                    <button class="action btn-confirm-pass" onclick="submitPass()">
+                        CONFIRMER PASS — PRODUIT CONFORME (verrouillage)
+                    </button>
+                    <button class="action btn-cancel" onclick="hideForms()">Annuler</button>
+                </div>
+
+                <!-- Formulaire FAIL avec motif -->
+                <div class="fail-form" id="failForm">
+                    <label>Défaut constaté <span class="req">*</span></label>
+                    <select id="defectSelect" onchange="onDefectChange()">
+                        <option value="">— Sélectionner un défaut —</option>
+                    </select>
+
+                    <div id="defectOther" style="display:none">
+                        <label>Description du défaut <span class="req">*</span> (obligatoire si « Autre »)</label>
+                        <textarea id="defectDetail" rows="3" placeholder="Décrire précisément le défaut observé"></textarea>
+                    </div>
+
+                    <label>Notes complémentaires (optionnel)</label>
+                    <textarea id="failNotes" rows="2" placeholder="Informations supplémentaires"></textarea>
+
+                    <button class="action btn-confirm-fail" onclick="submitFail()">
+                        CONFIRMER FAIL — ENVOYER EN REWORK
+                    </button>
+                    <button class="action btn-cancel" onclick="hideForms()">Annuler</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rapport existant -->
+        <div id="reportPanel" style="display:none">
+            <span class="step-badge">RAPPORT</span>
+            <h3>Rapport de test enregistré</h3>
+            <div class="report-box" id="reportContent"></div>
+            <button class="action btn-pdf" id="btnPdf" onclick="downloadPdf()">⬇ EXPORTER EN PDF</button>
+        </div>
+    </div>
+</div>
+
+<script src="station.js?v=2"></script>
+<script>
+let currentData = null;
+let pdfUrl = null;
+
+function hideForms(){
+    document.getElementById("passForm").classList.remove("visible");
+    document.getElementById("failForm").classList.remove("visible");
+    document.getElementById("btnChoosePass").disabled = false;
+    document.getElementById("btnChooseFail").disabled = false;
+}
+
+function showPassForm(){
+    hideForms();
+    document.getElementById("passForm").classList.add("visible");
+    document.getElementById("btnChoosePass").disabled = true;
+    document.getElementById("btnChooseFail").disabled = true;
+}
+
+function showFailForm(){
+    hideForms();
+    document.getElementById("failForm").classList.add("visible");
+    document.getElementById("btnChoosePass").disabled = true;
+    document.getElementById("btnChooseFail").disabled = true;
+    if (currentData && currentData.known_defects) fillDefects(currentData.known_defects);
+}
+
+function fillDefects(defects){
+    const sel = document.getElementById("defectSelect");
+    sel.innerHTML = "<option value=''>— Sélectionner un défaut —</option>";
+    defects.forEach(d => {
+        const o = document.createElement("option");
+        o.value = d; o.textContent = d;
+        sel.appendChild(o);
+    });
+    document.getElementById("defectOther").style.display = "none";
+    document.getElementById("defectDetail").value = "";
+}
+
+function onDefectChange(){
+    const v = document.getElementById("defectSelect").value.toLowerCase();
+    document.getElementById("defectOther").style.display = v.includes("autre") ? "block" : "none";
+}
+
+function showReport(r){
+    const badge = r.result === "PASS"
+        ? "<span class='pass-badge'>✓ PASS — CONFORME</span>"
+        : "<span class='fail-badge'>✗ FAIL — NON CONFORME</span>";
+
+    document.getElementById("reportContent").innerHTML = `
+        <div style="margin-bottom:14px">${badge}</div>
+        <div class="report-line"><b>SN</b> ${r.sn}</div>
+        <div class="report-line"><b>Date</b> ${formatDate(r.timestamp)}</div>
+        <div class="report-line"><b>Testeur</b> ${r.operator || "—"}</div>
+        <div class="report-line"><b>Poste</b> ${r.station || "—"}</div>
+        ${r.defect_code ? `<div class="report-line"><b>Défaut</b> ${r.defect_code}</div>` : ""}
+        ${r.defect_detail && r.defect_detail !== r.defect_code ? `<div class="report-line"><b>Détail</b> ${r.defect_detail}</div>` : ""}
+        ${r.notes ? `<div class="report-line"><b>Notes</b> ${r.notes}</div>` : ""}
+    `;
+}
+
+function formatDate(ts){
+    if (!ts) return "—";
+    try { return new Date(ts).toLocaleString("fr-FR"); } catch(e) { return ts; }
+}
+
+async function lookup(){
+    const sn = document.getElementById("scanInput").value.trim().toUpperCase();
+    if (!sn) return;
+
+    hideForms();
+    document.getElementById("resultCard").style.display = "block";
+    document.getElementById("snDisplay").textContent = sn;
+
+    try {
+        const res = await apiFetch("/test/lookup?sn=" + encodeURIComponent(sn));
+        const data = await res.json();
+        currentData = data;
+        pdfUrl = null;
+
+        document.getElementById("testeurInfo").textContent =
+            "Testeur : " + (data.testeur || "—") + "  |  Poste : " + (data.station || "—");
+
+        const chip = document.getElementById("statusChip");
+        const chipClass = {
+            ready: "chip-ready", already_pass: "chip-ok", failed: "chip-fail"
+        }[data.eligibility] || "chip-warn";
+        chip.innerHTML = `<span class="status-chip ${chipClass}">${data.status}</span>`;
+
+        const msg = document.getElementById("messageBox");
+        msg.textContent = data.message;
+        msg.className = "msg " + ({
+            ready: "msg-ready", already_pass: "msg-ok",
+            failed: "msg-warn", not_ready: "msg-warn", unknown: "msg-warn"
+        }[data.eligibility] || "msg-info");
+
+        const testPanel = document.getElementById("testPanel");
+        const reportPanel = document.getElementById("reportPanel");
+
+        if (data.can_test) {
+            testPanel.style.display = "block";
+            reportPanel.style.display = "none";
+            fillDefects(data.known_defects || []);
+        } else {
+            testPanel.style.display = "none";
+        }
+
+        if (data.latest_report) {
+            reportPanel.style.display = "block";
+            showReport(data.latest_report);
+            pdfUrl = "/test/report/" + data.latest_report.id + "/pdf";
+        } else if (!data.can_test) {
+            reportPanel.style.display = "none";
+        }
+
+        document.getElementById("scanInput").select();
+    } catch(e) {
+        alert("Erreur réseau : " + e.message);
+    }
+}
+
+async function submitPass(){
+    if (!currentData || !currentData.can_test) return;
+    if (!confirm("Confirmer PASS ?\nLe SN " + currentData.sn + " sera verrouillé définitivement.")) return;
+
+    const res = await apiFetch("/test/pass", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sn: currentData.sn, notes: document.getElementById("passNotes").value }),
+    });
+    const data = await res.json();
+
+    if (data.success) {
+        if (data.pdf_url) pdfUrl = data.pdf_url;
+        lookup();
+    } else {
+        alert(data.error || "Erreur");
+        hideForms();
+    }
+}
+
+async function submitFail(){
+    if (!currentData || !currentData.can_test) return;
+
+    const defect = document.getElementById("defectSelect").value;
+    const detail = document.getElementById("defectDetail").value.trim();
+
+    if (!defect) return alert("Sélectionnez un défaut dans la liste");
+    if (defect.toLowerCase().includes("autre") && !detail)
+        return alert("Décrivez le défaut dans le champ « Description du défaut »");
+
+    if (!confirm("Confirmer FAIL ?\nDéfaut : " + defect + "\nLe produit sera envoyé en rework.")) return;
+
+    const res = await apiFetch("/test/fail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            sn: currentData.sn,
+            defect_code: defect,
+            defect_detail: detail,
+            notes: document.getElementById("failNotes").value,
+        }),
+    });
+    const data = await res.json();
+
+    if (data.success) {
+        if (data.pdf_url) pdfUrl = data.pdf_url;
+        lookup();
+    } else {
+        alert(data.error || "Erreur");
+        hideForms();
+    }
+}
+
+function downloadPdf(){
+    if (!pdfUrl) return alert("PDF non disponible.\nInstallez : python -m pip install fpdf2");
+    window.open(pdfUrl, "_blank");
+}
+
+initStationBar("stationSelect", "test");
+</script>
+</body>
+</html>

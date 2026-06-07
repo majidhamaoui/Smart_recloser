@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Production — Smart Recloser</title>
+    <link rel="stylesheet" href="nav.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { background:#0d0d0d; color:#eee; font-family:Segoe UI, Arial, sans-serif; margin:0; padding:20px; }
+
+        .grid { display:grid; grid-template-columns:1fr 340px; gap:20px; max-width:1100px; }
+
+        .card { background:#1a1a1a; border-radius:6px; padding:20px; margin-bottom:16px; }
+        .card h3 { margin:0 0 12px; font-size:14px; color:#888; text-transform:uppercase; letter-spacing:1px; }
+
+        #snCard { border:2px solid transparent; transition:border-color 0.2s; }
+        #snCard.has-error { border-color:#ff1744; background:#1a0a0a; }
+
+        #snValue {
+            font-size:42px; font-weight:bold; letter-spacing:3px;
+            color:#00e676; text-align:center; padding:16px 0;
+            transition:color 0.2s;
+        }
+        #snValue.sn-error { color:#ff1744; }
+
+        .meta { text-align:center; color:#aaa; font-size:13px; }
+
+        #errorBanner {
+            display:none;
+            background:#2d0a0a;
+            border:2px solid #ff1744;
+            border-radius:6px;
+            padding:14px 18px;
+            margin-bottom:16px;
+        }
+        #errorBanner.visible { display:block; }
+        #errorBanner .err-title {
+            color:#ff5252; font-size:12px; font-weight:bold;
+            text-transform:uppercase; letter-spacing:1px; margin-bottom:6px;
+        }
+        #errorBanner .err-msg {
+            color:#ffcdd2; font-size:16px; font-weight:bold; line-height:1.4;
+            word-break:break-word;
+        }
+        #errorBanner .err-sn {
+            color:#ff8a80; font-size:13px; margin-top:8px; font-family:Consolas,monospace;
+        }
+
+        .phase-label {
+            font-size:11px; font-weight:bold; text-transform:uppercase;
+            color:#ff9800; margin-bottom:10px; letter-spacing:1px;
+        }
+        .phase-serial { border-left:3px solid #2196f3; padding-left:12px; }
+        .phase-test { border-left:3px solid #9c27b0; padding-left:12px; margin-top:16px; }
+
+        .step {
+            display:flex; align-items:center; gap:12px;
+            padding:10px 12px; margin:6px 0; border-radius:4px;
+            background:#111; border:1px solid #333;
+        }
+        .step.done { border-color:#00e676; opacity:0.7; }
+        .step.active { border-color:#ffd600; background:#1a1800; }
+        .step.locked { opacity:0.4; }
+        .step-num {
+            width:28px; height:28px; border-radius:50%; background:#333;
+            display:flex; align-items:center; justify-content:center;
+            font-size:12px; font-weight:bold; flex-shrink:0;
+        }
+        .step.done .step-num { background:#00e676; color:#000; }
+        .step.active .step-num { background:#ffd600; color:#000; }
+        .step-body { flex:1; }
+        .step-title { font-weight:bold; font-size:14px; }
+        .step-desc { font-size:12px; color:#888; margin-top:2px; }
+
+        button.action {
+            width:100%; padding:12px; margin-top:8px;
+            font-weight:bold; font-size:14px; cursor:pointer; border:none; border-radius:4px;
+        }
+        button.action:disabled { background:#444 !important; color:#888; cursor:not-allowed; }
+        .btn-flash { background:#1565c0; color:#fff; }
+        .btn-inject { background:#00838f; color:#fff; }
+        #statusBar {
+            padding:12px 16px; border-radius:4px; font-size:15px; font-weight:bold;
+            text-align:center; margin-bottom:16px;
+        }
+        .st-new { background:#0d2137; color:#90caf9; }
+        .st-run { background:#3e2723; color:#ffcc80; }
+        .st-ok { background:#1b3a1b; color:#00e676; }
+        .st-fail { background:#3b1111; color:#ff5252; }
+        .st-lock { background:#1a1a2e; color:#ce93d8; }
+
+        #log {
+            background:#000; height:220px; overflow:auto;
+            font-family:Consolas, monospace; font-size:11px;
+            padding:10px; white-space:pre-wrap; color:#aaa;
+        }
+        #log.has-error { border:2px solid #ff1744; color:#ffcdd2; }
+        #log .log-err { color:#ff5252; font-weight:bold; font-size:13px; }
+
+        .warn-box {
+            background:#2a1f00; border:1px solid #ff9800;
+            padding:10px 12px; border-radius:4px; font-size:12px; color:#ffcc80;
+            margin-top:10px;
+        }
+
+        .history-item {
+            font-size:12px; padding:6px 0; border-bottom:1px solid #222; color:#aaa;
+        }
+        .history-item b { color:#ccc; }
+    </style>
+</head>
+<body>
+
+<header class="app-nav">
+    <div class="app-nav-brand">
+        <div class="app-nav-mark">SR</div>
+        <div>
+            <span class="app-nav-title">Smart Recloser</span>
+            <span class="app-nav-subtitle">Poste production</span>
+        </div>
+    </div>
+    <nav class="app-nav-tabs">
+        <button type="button" class="nav-tab active" data-page="production" onclick="go('index.html')">Production</button>
+        <button type="button" class="nav-tab" data-page="test" onclick="go('test.html')">Test</button>
+        <button type="button" class="nav-tab" data-page="rework" onclick="go('rework.html')">Rework</button>
+        <button type="button" class="nav-tab" data-page="config" onclick="go('config.html')">Config</button>
+    </nav>
+</header>
+
+<div class="station-bar">
+    <label for="stationSelect">Poste</label>
+    <select id="stationSelect"></select>
+</div>
+
+<div class="grid">
+    <div>
+        <div id="errorBanner">
+            <div class="err-title">Erreur production</div>
+            <div class="err-msg" id="errorMsg"></div>
+            <div class="err-sn" id="errorSn"></div>
+        </div>
+
+        <div id="statusBar" class="st-new">Chargement...</div>
+
+        <div class="card" id="snCard">
+            <h3>Identité produit</h3>
+            <div id="snValue">--------</div>
+            <div class="meta" id="snMeta"></div>
+        </div>
+
+        <div class="card">
+            <div class="phase-label phase-serial">Phase 1 — Carte nue (port série accessible)</div>
+
+            <div class="step" id="step1">
+                <div class="step-num">1</div>
+                <div class="step-body">
+                    <div class="step-title">Programmation firmware</div>
+                    <div class="step-desc">Flash esptool sur lit à clous</div>
+                </div>
+            </div>
+            <button class="action btn-flash" id="btnFlash" onclick="doAction('flash')">FLASHER FIRMWARE</button>
+
+            <div class="step" id="step2">
+                <div class="step-num">2</div>
+                <div class="step-body">
+                    <div class="step-title">Injection SN en NVS</div>
+                    <div class="step-desc">Écriture du numéro de série en mémoire interne</div>
+                </div>
+            </div>
+            <button class="action btn-inject" id="btnInject" onclick="doAction('inject')">INJECTER SN</button>
+
+            <div class="warn-box" id="serialWarn" style="display:none">
+                Seul le <b>SN</b> est injecté ici sur la carte (NVS).<br>
+                Le statut test PASS/FAIL est géré par le <b>firmware</b> pendant le test produit.
+            </div>
+
+            <div class="warn-box" id="doneInfo" style="display:none; border-color:#00e676; color:#a5d6a7;">
+                Programmation terminee — le SN suivant s'affiche automatiquement.<br>
+                Test : scan etiquette sur <a href="test.html" style="color:#00e676">poste TEST</a>.
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <div class="card" id="fwCard">
+            <h3>Firmware actif</h3>
+            <div id="fwName" style="font-weight:bold">—</div>
+            <div id="fwHint" style="font-size:12px;color:#888;margin-top:6px"></div>
+        </div>
+        <div class="card">
+            <h3>Journal</h3>
+            <div id="log"></div>
+        </div>
+        <div class="card">
+            <h3>Historique SN</h3>
+            <div id="history"></div>
+        </div>
+    </div>
+</div>
+
+<script src="station.js?v=2"></script>
+<script>
+let currentSn = null;
+let busy = false;
+let lastError = null;
+
+const STATUS_ORDER = ["NEW","FLASHED","SN_WRITTEN","ASSEMBLED","OK","FAIL","REWORK"];
+const ACTION_MAP = {
+    flash:  { url: "/production/flash",  btn: "btnFlash" },
+    inject: { url: "/production/inject", btn: "btnInject" },
+};
+
+function log(msg, isError){
+    const el = document.getElementById("log");
+    const line = document.createElement("div");
+    line.textContent = msg;
+    if (isError) line.className = "log-err";
+    el.appendChild(line);
+}
+
+function showError(sn, message){
+    lastError = message;
+    document.getElementById("errorBanner").classList.add("visible");
+    document.getElementById("errorMsg").textContent = message;
+    document.getElementById("errorSn").textContent = sn ? "SN : " + sn : "";
+    document.getElementById("snValue").classList.add("sn-error");
+    document.getElementById("snCard").classList.add("has-error");
+    document.getElementById("log").classList.add("has-error");
+    const bar = document.getElementById("statusBar");
+    bar.className = "st-fail";
+    bar.textContent = "ERREUR — " + message;
+}
+
+function clearError(){
+    lastError = null;
+    document.getElementById("errorBanner").classList.remove("visible");
+    document.getElementById("snValue").classList.remove("sn-error");
+    document.getElementById("snCard").classList.remove("has-error");
+    document.getElementById("log").classList.remove("has-error");
+}
+
+function setBusy(v){
+    busy = v;
+    document.querySelectorAll(".action").forEach(b => { b.disabled = v; });
+}
+
+function statusBar(data){
+    const el = document.getElementById("statusBar");
+    el.textContent = data.step_label || data.status;
+    el.className = "st-new";
+    if (data.locked || data.status === "OK") el.className = "st-lock";
+    else if (data.status === "FAIL") el.className = "st-fail";
+    else if (data.status === "ASSEMBLED") el.className = "st-run";
+    else if (data.status !== "NEW") el.className = "st-run";
+}
+
+function updateSteps(data){
+    const idx = STATUS_ORDER.indexOf(data.status);
+    const done = ["ASSEMBLED","SN_WRITTEN","OK","FAIL"].includes(data.status);
+    [1,2].forEach(n => {
+        const el = document.getElementById("step" + n);
+        el.className = "step";
+        if (done || idx > n) el.classList.add("done");
+        else if (idx === n || (n===1 && idx===0)) el.classList.add("active");
+        if (data.locked) el.classList.add("locked");
+    });
+
+    document.getElementById("serialWarn").style.display =
+        data.status === "FLASHED" ? "block" : "none";
+    document.getElementById("doneInfo").style.display =
+        done ? "block" : "none";
+}
+
+function updateButtons(data){
+    const allowed = data.allowed_actions || [];
+    Object.entries(ACTION_MAP).forEach(([action, cfg]) => {
+        const btn = document.getElementById(cfg.btn);
+        btn.disabled = busy || data.locked || !allowed.includes(action);
+    });
+}
+
+function renderHistory(history){
+    const el = document.getElementById("history");
+    if (!history || !history.length) {
+        el.innerHTML = "<div style='color:#555;font-size:12px'>Aucun historique</div>";
+        return;
+    }
+    el.innerHTML = history.map(h =>
+        `<div class="history-item">
+            <b>${h.action}</b> ${h.from_status} → ${h.to_status}
+            ${h.success ? "" : " [ECHEC]"}
+            <br><small>${h.timestamp}</small>
+        </div>`
+    ).join("");
+}
+
+async function refresh(){
+    try {
+    const res = await apiFetch("/sn/current");
+    if (!res.ok) throw new Error("Serveur indisponible (" + res.status + ")");
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    currentSn = data.sn;
+
+    document.getElementById("snValue").textContent = data.sn;
+    document.getElementById("snMeta").textContent =
+        `Semaine ${data.week} | Compteur ${String(data.counter).padStart(5,"0")} | ${data.status}` +
+        (data.locked ? " | VERROUILLÉ" : "");
+
+    if (lastError) {
+        showError(data.sn, lastError);
+    } else {
+        clearError();
+        statusBar(data);
+    }
+    updateSteps(data);
+    updateButtons(data);
+
+    const histRes = await apiFetch("/sn?value=" + encodeURIComponent(data.sn));
+    const histData = await histRes.json();
+    renderHistory(histData.history);
+    } catch(e) {
+        document.getElementById("statusBar").textContent = "Erreur : " + e.message;
+        document.getElementById("statusBar").className = "st-fail";
+    }
+}
+
+async function loadFirmware(){
+    const nameEl = document.getElementById("fwName");
+    const hintEl = document.getElementById("fwHint");
+    const card = document.getElementById("fwCard");
+    try {
+        const res = await apiFetch("/config");
+        const d = await res.json();
+        if (d.firmware_ready && d.firmware) {
+            nameEl.textContent = d.firmware;
+            nameEl.style.color = "#00e676";
+            hintEl.textContent = "Fichier enregistré sur le serveur (config)";
+            card.style.border = "2px solid transparent";
+        } else {
+            nameEl.textContent = "Aucun firmware";
+            nameEl.style.color = "#ff5252";
+            hintEl.textContent = "Chargez un .bin dans CONFIG puis enregistrez";
+            card.style.border = "2px solid #ff1744";
+        }
+    } catch(e) {
+        nameEl.textContent = "Serveur inaccessible";
+        nameEl.style.color = "#ff5252";
+        hintEl.textContent = "";
+    }
+}
+
+async function doAction(action){
+    if (busy || !currentSn) return;
+
+    setBusy(true);
+    clearError();
+    const logEl = document.getElementById("log");
+    logEl.textContent = "";
+    logEl.innerHTML = "";
+    log(`>>> ${action.toUpperCase()} — ${currentSn}`);
+
+    try {
+        const res = await apiFetch(ACTION_MAP[action].url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sn: currentSn }),
+        });
+        const data = await res.json();
+
+        if (data.log) log(data.log);
+
+        if (data.success) {
+            clearError();
+            log(`OK — statut: ${data.status}`);
+            if (action === "inject" && data.next_production_sn) {
+                log(`Produit envoye au test — prochain SN: ${data.next_production_sn}`);
+            }
+        } else {
+            const errText = data.error || `Échec ${action}`;
+            const fullMsg = data.log ? errText + " — voir journal" : errText;
+            showError(currentSn, fullMsg);
+            log("ERREUR: " + errText, true);
+            if (data.log) log(data.log);
+        }
+
+        await refresh();
+    } catch(e) {
+        const msg = "Erreur réseau : " + e.message;
+        showError(currentSn, msg);
+        log(msg, true);
+    } finally {
+        setBusy(false);
+    }
+}
+
+initStationBar("stationSelect", "production", () => { loadFirmware(); refresh(); });
+loadFirmware();
+refresh();
+setInterval(refresh, 8000);
+setInterval(loadFirmware, 8000);
+</script>
+</body>
+</html>
